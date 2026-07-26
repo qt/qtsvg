@@ -27,6 +27,7 @@
 #include <QtSvg/private/qsvgcssproperties_p.h>
 #include <QtSvg/private/qsvgcssvalues_p.h>
 #endif
+#include "qsvgdependencyprovider_p.h"
 #include "qsvggraphics_p.h"
 #include "qsvgfont_p.h"
 #include "qtsvgglobal_p.h"
@@ -50,7 +51,8 @@ class Q_SVG_EXPORT QSvgHandler
 {
 public:
     QSvgHandler(QIODevice *device, QtSvg::Options options = {},
-                QtSvg::AnimatorType type = QtSvg::AnimatorType::Automatic);
+                QtSvg::AnimatorType type = QtSvg::AnimatorType::Automatic,
+                QSvgDependencyProvider *dependencyProvider = nullptr);
     QSvgHandler(const QByteArray &data, QtSvg::Options options = {},
                 QtSvg::AnimatorType type = QtSvg::AnimatorType::Automatic);
     QSvgHandler(QXmlStreamReader *const data, QtSvg::Options options = {},
@@ -168,6 +170,7 @@ private:
     QPen m_defaultPen;
     const QtSvg::Options m_options;
     const QtSvg::AnimatorType m_animatorType;
+    QSvgDependencyProvider * const m_dependencyProvider;
 };
 
 Q_AUTOTEST_EXPORT QSvgNode *createAnimateTransformNode(QSvgNode *parent,

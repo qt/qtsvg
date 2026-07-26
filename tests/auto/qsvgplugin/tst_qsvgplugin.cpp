@@ -26,6 +26,9 @@ private slots:
     void checkSize_data();
     void checkSize();
     void checkImageInclude();
+    void checkUseInclude();
+    void checkUseRecursive_data();
+    void checkUseRecursive();
     void encodings_data();
     void encodings();
     void animationProperties();
@@ -112,6 +115,142 @@ void tst_QSvgPlugin::checkImageInclude()
     QTest::ignoreMessage(QtWarningMsg, msg.arg("http://qt.io/", "").toUtf8().data());
 
     QFile file(filename);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+
+    QSvgIOHandler plugin;
+    plugin.setDevice(&file);
+
+    QImage image;
+    plugin.read(&image);
+
+    file.close();
+}
+
+void tst_QSvgPlugin::checkUseInclude()
+{
+    QSvgRenderer::setDefaultOptions(QtSvg::AssumeTrustedSource);
+
+    auto ignoreInfo = [info = uR"(Load external document from "%1%2")"_s]
+                      (QByteArrayView dir, const char *name) {
+        QTest::ignoreMessage(QtInfoMsg, info.arg(dir, name).toUtf8().constData());
+    };
+    auto ignoreFile = [warn = uR"(^Cannot open file '%1%2', because: .*)"_s]
+                      (QByteArrayView dir, const char *name) {
+#ifndef Q_OS_ANDROID
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(warn.arg(dir, name).toUtf8().constData()));
+#endif
+    };
+    auto ignoreLink = [warn = uR"(link %1 is undefined!)"_s]
+                      (const char *link) {
+        QTest::ignoreMessage(QtWarningMsg, warn.arg(link).toUtf8().constData());
+    };
+
+    const QString filename(QFINDTESTDATA("useInclude.svg"));
+    const QByteArray dir = filename.chopped(strlen("useInclude.svg")).toUtf8();
+
+    ignoreInfo(dir, "useIncludeA.svg");
+    ignoreInfo(dir, "useIncludeB.svg");
+    ignoreInfo(dir, "useIncludeC.svg");
+    ignoreInfo(dir, "useIncludeD.svg");
+
+    QTest::ignoreMessage(QtWarningMsg, "link notExisting.svg has no fragment!");
+
+    ignoreFile(dir, "notExisting.svg");
+    ignoreLink("notExisting.svg#myCircle");
+    ignoreLink("./notExisting.svg#myCircle");
+    ignoreFile(dir.chopped(strlen("qsvgplugin/")), "notExisting.svg");
+    ignoreLink("../notExisting.svg#myCircle");
+#ifdef Q_OS_WIN
+    ignoreFile("C:/", "notExisting.svg");
+#else
+    ignoreFile("/", "notExisting.svg");
+#endif
+    ignoreLink("/notExisting.svg#myCircle");
+    ignoreFile(":/", "notExisting.svg");
+    ignoreLink(":/notExisting.svg#myCircle");
+    ignoreFile("qrc:/", "notExisting.svg");
+    ignoreLink("qrc:///notExisting.svg#myCircle");
+    ignoreFile("file:/", "notExisting.svg");
+    ignoreLink("file:///notExisting.svg#myCircle");
+    ignoreFile("http:/qt.io/", "notExisting.svg");
+    ignoreLink("http://qt.io/notExisting.svg#myCircle");
+
+    QFile file(filename);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+
+    QSvgIOHandler plugin;
+    plugin.setDevice(&file);
+
+    QImage image;
+    plugin.read(&image);
+
+    file.close();
+
+    const QColor red("#ffff0000");
+    const QColor blue("#ff0000ff");
+    const QColor green("#ff00ff00");
+    const QColor transparent("#00000000");
+
+    QCOMPARE(image.pixelColor(32, 32), red);
+
+    QCOMPARE(image.pixelColor(96, 32), red);
+    QCOMPARE(image.pixelColor(80, 32), transparent);
+    QCOMPARE(image.pixelColor(96, 16), transparent);
+    QCOMPARE(image.pixelColor(96, 48), transparent);
+    QCOMPARE(image.pixelColor(112, 32), transparent);
+
+    QCOMPARE(image.pixelColor(32, 96), red);
+    QCOMPARE(image.pixelColor(16, 96), transparent);
+    QCOMPARE(image.pixelColor(32, 80), transparent);
+    QCOMPARE(image.pixelColor(32, 112), transparent);
+    QCOMPARE(image.pixelColor(48, 96), transparent);
+
+    QCOMPARE(image.pixelColor(96, 96), blue);
+    QCOMPARE(image.pixelColor(80, 96), transparent);
+    QCOMPARE(image.pixelColor(96, 80), transparent);
+    QCOMPARE(image.pixelColor(96, 112), transparent);
+    QCOMPARE(image.pixelColor(112, 96), transparent);
+
+    QCOMPARE(image.pixelColor(32, 160), green);
+
+    QCOMPARE(image.pixelColor(96, 160), green);
+    QCOMPARE(image.pixelColor(88, 160), transparent);
+    QCOMPARE(image.pixelColor(96, 152), transparent);
+    QCOMPARE(image.pixelColor(96, 168), transparent);
+    QCOMPARE(image.pixelColor(104, 160), transparent);
+}
+
+void tst_QSvgPlugin::checkUseRecursive_data()
+{
+    QTest::addColumn<QString>("filename");
+    QTest::addColumn<QStringList>("external");
+
+    QTest::newRow("direct") << "useIncludeR1.svg"
+                            << QStringList({"useIncludeR2.svg"});
+    QTest::newRow("indirect") << "useIncludeR.svg"
+                              << QStringList({"useIncludeR2.svg", "useIncludeR1.svg"});
+}
+
+void tst_QSvgPlugin::checkUseRecursive()
+{
+    QFETCH(QString, filename);
+    QFETCH(QStringList, external);
+
+    QSvgRenderer::setDefaultOptions(QtSvg::AssumeTrustedSource);
+
+    auto ignoreInfo = [info = uR"(Load external document from "%1%2")"_s]
+                      (QByteArrayView dir, const QString &name) {
+        QTest::ignoreMessage(QtInfoMsg, info.arg(dir, name).toUtf8().constData());
+    };
+
+    const QString path(QFINDTESTDATA(filename));
+    const QByteArray dir = path.chopped(filename.length()).toUtf8();
+
+    for (const auto& ext : external)
+        ignoreInfo(dir, ext);
+    QTest::ignoreMessage(QtWarningMsg, "Cycles detected in SVG, document discarded.");
+
+    QFile file(path);
     QVERIFY(file.open(QIODevice::ReadOnly));
 
     QSvgIOHandler plugin;

@@ -179,7 +179,8 @@ static QByteArray qt_inflateSvgzDataFrom(QIODevice *)
 #endif
 
 std::unique_ptr<QSvgDocument> QSvgDocument::load(const QString &fileName, QtSvg::Options options,
-                                         QtSvg::AnimatorType type)
+                                                 QtSvg::AnimatorType type,
+                                                 QSvgDependencyProvider *dependencyProvider)
 {
     std::unique_ptr<QSvgDocument> doc;
     QFile file(fileName);
@@ -194,7 +195,7 @@ std::unique_ptr<QSvgDocument> QSvgDocument::load(const QString &fileName, QtSvg:
         return load(qt_inflateSvgzDataFrom(&file));
     }
 
-    QSvgHandler handler(&file, options, type);
+    QSvgHandler handler(&file, options, type, dependencyProvider);
     if (handler.ok()) {
         doc = handler.takeDocument();
         if (doc->m_animator)

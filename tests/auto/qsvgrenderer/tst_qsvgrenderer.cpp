@@ -906,7 +906,7 @@ void tst_QSvgRenderer::recursiveRefs_data()
     QTest::newRow("symbol") << R"(<svg><symbol id="dot" width="100" height="100" viewBox="0 0 1 1">
                                   <use href="#dot" x="0" y="0"/></symbol>
                                   </svg>)"_ba
-                            << "link dot is recursive!"_ba;
+                            << "link #dot is recursive!"_ba;
 }
 
 void tst_QSvgRenderer::recursiveRefs()
