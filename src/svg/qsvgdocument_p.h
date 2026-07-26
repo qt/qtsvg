@@ -20,6 +20,7 @@
 #include "qsvgstructure_p.h"
 #include "qtsvgglobal.h"
 #include "qtsvgglobal_p.h"
+#include "qsvgdependencyprovider_p.h"
 
 #include "QtCore/qrect.h"
 #include "QtCore/qhash.h"
@@ -38,11 +39,12 @@ class QByteArray;
 class QSvgFont;
 class QTransform;
 
-class Q_SVG_EXPORT QSvgDocument : public QSvgStructureNode
+class Q_SVG_EXPORT QSvgDocument : public QSvgStructureNode, public QSvgDependencyProvider
 {
 public:
     static std::unique_ptr<QSvgDocument> load(const QString &file, QtSvg::Options options = {},
-                                  QtSvg::AnimatorType type = QtSvg::AnimatorType::Automatic);
+                                  QtSvg::AnimatorType type = QtSvg::AnimatorType::Automatic,
+                                  QSvgDependencyProvider *dependencyProvider = nullptr);
     static std::unique_ptr<QSvgDocument> load(const QByteArray &contents, QtSvg::Options options = {},
                                   QtSvg::AnimatorType type = QtSvg::AnimatorType::Automatic);
     static std::unique_ptr<QSvgDocument> load(QXmlStreamReader *contents, QtSvg::Options options = {},

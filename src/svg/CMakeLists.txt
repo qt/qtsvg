@@ -29,6 +29,7 @@ qt_internal_add_module(Svg
         qsvghelper_p.h
         qsvgutils_p.h
         qsvgdebug.cpp
+        qsvgdependencyprovider.cpp qsvgdependencyprovider_p.h
         qsvgvisitor.cpp qsvgvisitor_p.h
         qtsvgglobal.h qtsvgglobal_p.h
         animation/qsvganimator.cpp animation/qsvganimator_p.h

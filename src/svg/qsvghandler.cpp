@@ -450,10 +450,10 @@ static QStringView idFromIRI(QStringView iri)
 {
     iri = iri.trimmed();
 
-    if (!iri.startsWith(QLatin1Char('#')))
-        return QStringView();
+    if (const auto pos = iri.indexOf(QLatin1Char('#')); pos >= 0)
+        return iri.sliced(pos + 1);
 
-    return iri.sliced(1);
+    return QStringView();
 }
 
 /**
@@ -3286,13 +3286,18 @@ static QSvgNode *createUseNode(QSvgNode *parent,
                                const QXmlStreamAttributes &attributes,
                                QSvgHandler *handler)
 {
-    QStringView linkId     = attributes.value(QLatin1String("xlink:href"));
+    QString linkId         = attributes.value(QLatin1String("xlink:href")).trimmed().toString();
     const QStringView xStr = attributes.value(QLatin1String("x"));
     const QStringView yStr = attributes.value(QLatin1String("y"));
 
     if (linkId.isEmpty())
-        linkId = attributes.value(QLatin1String("href"));
-    QString linkIdStr = idFromIRI(linkId).toString();
+        linkId = attributes.value(QLatin1String("href")).toString();
+
+    const QString fragment = idFromIRI(linkId).toString();
+    if (fragment.isEmpty()) {
+        qCWarning(lcSvgHandler, "link %ls has no fragment!", qUtf16Printable(linkId));
+        return nullptr;
+    }
 
     switch (parent->type()) {
     case QSvgNode::Doc:
@@ -3305,7 +3310,7 @@ static QSvgNode *createUseNode(QSvgNode *parent,
     case QSvgNode::Pattern:
         break;
     default:
-        qCWarning(lcSvgHandler, "<use> element %ls in wrong context!", qUtf16Printable(linkIdStr));
+        qCWarning(lcSvgHandler, "<use> element %ls in wrong context!", qUtf16Printable(linkId));
         return 0;
     }
 
@@ -3320,16 +3325,18 @@ static QSvgNode *createUseNode(QSvgNode *parent,
         pt = QPointF(nx, ny);
     }
 
-    QSvgNode *link = handler->document()->namedNode(linkIdStr);
-    if (link) {
-        if (parent->isDescendantOf(link))
-            qCWarning(lcSvgHandler, "link %ls is recursive!", qUtf16Printable(linkIdStr));
+    if (linkId.startsWith(QLatin1Char('#'))) {
+        QSvgNode *link = handler->document()->namedNode(fragment);
+        if (link) {
+            if (parent->isDescendantOf(link))
+                qCWarning(lcSvgHandler, "link %ls is recursive!", qUtf16Printable(linkId));
 
-        return new QSvgUse(pt, parent, link);
+            return new QSvgUse(pt, parent, link);
+        }
     }
 
-    //delay link resolving, link might have not been created yet
-    return new QSvgUse(pt, parent, linkIdStr);
+    //delay link resolving, link is in another file or might have not been created yet
+    return new QSvgUse(pt, parent, linkId);
 }
 
 static QSvgNode *createVideoNode(QSvgNode *parent,
@@ -3619,11 +3626,12 @@ static PaintServerParseMethod findPaintServerUtilFactoryMethod(const QStringView
 }
 
 QSvgHandler::QSvgHandler(QIODevice *device, QtSvg::Options options,
-                         QtSvg::AnimatorType type)
+                         QtSvg::AnimatorType type, QSvgDependencyProvider *dependencyProvider)
     : m_reader{std::make_unique<QXmlStreamReader>(device)}
     , xml{m_reader.get()}
     , m_options(options)
     , m_animatorType(type)
+    , m_dependencyProvider(dependencyProvider)
 {
     init();
 }
@@ -3634,6 +3642,7 @@ QSvgHandler::QSvgHandler(const QByteArray &data, QtSvg::Options options,
     , xml{m_reader.get()}
     , m_options(options)
     , m_animatorType(type)
+    , m_dependencyProvider(nullptr)
 {
     init();
 }
@@ -3644,6 +3653,7 @@ QSvgHandler::QSvgHandler(QXmlStreamReader *const reader, QtSvg::Options options,
     , xml(reader)
     , m_options(options)
     , m_animatorType(type)
+    , m_dependencyProvider(nullptr)
 {
     init();
 }
@@ -3807,9 +3817,14 @@ void QSvgHandler::parse()
     if (!m_doc)
         return;
 
+    if (const auto *const file = qobject_cast<QFile *>(device())) {
+        auto *const provider = m_dependencyProvider ? m_dependencyProvider : m_doc.get();
+        provider->announceUnresolved(QFileInfo(*file).absoluteFilePath(), m_doc.get());
+    }
+
     resolvePaintServers();
     resolveNodes();
-    if (detectCyclesAndWarn(m_doc.get()))
+    if (!m_dependencyProvider && detectCyclesAndWarn(m_doc.get()))
         m_doc.reset();
 }
 
@@ -4089,14 +4104,30 @@ void QSvgHandler::resolveNodes()
                 continue;
 
             // createUseNode() already rejected <use> elements with an invalid parent
-            QSvgNode *link = m_doc->namedNode(useNode->linkId());
+            const auto& linkId = useNode->linkId();
+            const QString fragment = idFromIRI(linkId).toString();
+
+            QSvgNode *link = nullptr;
+            if (linkId.startsWith(QLatin1Char('#'))) {
+                link = m_doc->namedNode(fragment);
+            } else {
+                Q_ASSERT(linkId.contains(QLatin1Char('#')));
+
+                QString fileName = linkId.left(linkId.indexOf(QLatin1Char('#')));
+                if (const QUrl url(linkId); !fileName.startsWith(QLatin1String(":/")) && url.isRelative()) {
+                    if (const auto *const file = qobject_cast<QFile *>(device()))
+                        fileName = QFileInfo(*file).absoluteDir().absoluteFilePath(fileName);
+                }
+                auto *const provider = m_dependencyProvider ? m_dependencyProvider : m_doc.get();
+                link = provider->loadFragment(fileName, fragment, m_options, m_animatorType);
+            }
             if (!link) {
-                qCWarning(lcSvgHandler, "link #%s is undefined!", qPrintable(useNode->linkId()));
+                qCWarning(lcSvgHandler, "link %s is undefined!", qPrintable(linkId));
                 continue;
             }
 
             if (useNode->parent()->isDescendantOf(link))
-                qCWarning(lcSvgHandler, "link #%s is recursive!", qPrintable(useNode->linkId()));
+                qCWarning(lcSvgHandler, "link %s is recursive!", qPrintable(linkId));
 
             useNode->setLink(link);
         } else if (node->type() == QSvgNode::Filter) {

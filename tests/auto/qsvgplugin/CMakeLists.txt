@@ -48,6 +48,14 @@ set(resources_resource_files
     "xml_not_svg.svg"
     "invalid_then_valid.svg"
     "animated.svg"
+    "useInclude.svg"
+    "useIncludeA.svg"
+    "useIncludeB.svg"
+    "useIncludeC.svg"
+    "useIncludeD.svg"
+    "useIncludeR.svg"
+    "useIncludeR1.svg"
+    "useIncludeR2.svg"
 )
 
 qt_internal_add_resource(tst_qsvgplugin "resources"
