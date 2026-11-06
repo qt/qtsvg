@@ -161,7 +161,7 @@ QTransform QSvgSymbolLike::aspectRatioTransform() const
     if (m_rect.height() > 0 && m_viewBox.height() > 0)
         scaleY = m_rect.height() / m_viewBox.height();
 
-    if (!qFuzzyCompare(scaleX, scaleY) &&
+    if (!QtPrivate::fuzzyCompare(scaleX, scaleY) &&
         m_pAspectRatios.testAnyFlag(PreserveAspectRatio::xyMask)) {
 
         if (m_pAspectRatios.testAnyFlag(PreserveAspectRatio::meet))

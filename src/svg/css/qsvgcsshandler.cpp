@@ -243,7 +243,7 @@ bool fillOffsetDistanceProperty(const QList<CssKeyFrameValue> &keyFrames, QSvgAn
             return false;
 
         QCss::Value::Type type = keyFrame.values.first().type;
-        if (type != QCss::Value::Percentage && !qFuzzyCompare(distance, 0.))
+        if (type != QCss::Value::Percentage && !qFuzzyIsNull(distance))
             return false;
         distance /= 100;
         prop->appendValue(distance);
