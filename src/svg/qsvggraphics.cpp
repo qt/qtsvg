@@ -168,7 +168,7 @@ void QSvgPath::drawCommand(QPainter *p, QSvgExtraStates &states)
 
 bool QSvgPath::separateFillStroke(const QPainter *p, const QSvgExtraStates &s) const
 {
-    return !qFuzzyCompare(s.fillOpacity, s.strokeOpacity)
+    return !QtPrivate::fuzzyCompare(s.fillOpacity, s.strokeOpacity)
             || qFuzzyIsNull(p->pen().widthF());
 }
 
