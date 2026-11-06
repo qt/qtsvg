@@ -144,7 +144,7 @@ public:
     qreal opacity() const { return m_opacity; }
     bool isDefault() const override
     {
-        return qFuzzyCompare(m_opacity, qreal(1.0));
+        return qFuzzyIsNull(m_opacity - qreal(1.0));
     }
 
 private:
