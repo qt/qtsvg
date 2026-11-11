@@ -56,6 +56,8 @@ private slots:
     void opacity();
     void paths();
     void paths2();
+    void emptyPath_data();
+    void emptyPath();
     void displayMode();
     void strokeInherit();
     void testFillInheritance();
@@ -848,6 +850,12 @@ void tst_QSvgRenderer::recursiveRefs_data()
                                            "<rect width=\"2\" height=\"2\" fill=\" \"/></pattern>"
                                            "<rect width=\"2\" height=\"2\" fill=\"url(#pattern)\"/>"
                                            "</svg>");
+
+    // lead to division by zero in QSvgPattern::patternImage while loading document
+    QTest::newRow("pattern-no-elements") << QByteArray("<svg>"
+                                                       "<pattern id=\"pattern\" width=\"4\" height=\"4\""
+                                                       "fill=\"url(#pattern)\"/>"
+                                                       "</svg>");
 }
 
 void tst_QSvgRenderer::recursiveRefs()
@@ -1176,6 +1184,26 @@ void tst_QSvgRenderer::paths2()
     QSvgRenderer renderer(data);
     QVERIFY(renderer.isValid());
     QCOMPARE(renderer.boundsOnElement(QLatin1String("path1")).toRect(), QRect(3, 8, 10, 5));
+}
+
+void tst_QSvgRenderer::emptyPath_data()
+{
+    QTest::addColumn<QByteArray>("svg");
+
+    // This caused a division by zero in in QPainterPath::angleAtPercent, reported by UBSAN.
+    QTest::newRow("empty")
+            << QByteArray("<svg><path marker-end=\"url(#w)\"/></svg>");
+    QTest::newRow("zero-movements")
+            << QByteArray("<svg><path d=\"M1 2L1 2l0 0H1h0V2v0Z\" marker-end=\"url(#w)\"/></svg>");
+}
+
+void tst_QSvgRenderer::emptyPath()
+{
+    QFETCH(QByteArray, svg);
+    QImage image(377, 233, QImage::Format_RGB32);
+    QPainter painter(&image);
+    QSvgRenderer renderer(svg);
+    renderer.render(&painter);
 }
 
 void tst_QSvgRenderer::displayMode()
