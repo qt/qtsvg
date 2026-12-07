@@ -2683,6 +2683,56 @@ void tst_QSvgRenderer::testUseInsideContainerElement_data()
                   </defs>
                   <rect width="100" height="100" fill="url(#p)"/>
                 </svg>)-"_ba;
+
+    // <use> inside <mask> referring to an element defined later
+    QTest::newRow("use-in-mask-forward-ref")
+            << R"-(<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" xmlns:xlink="http://www.w3.org/1999/xlink">
+                  <mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+                    <use xlink:href="#box"/>
+                  </mask>
+                  <rect width="100" height="100" fill="red" mask="url(#m)"/>
+                  <defs>
+                    <rect id="box" width="100" height="100" fill="white"/>
+                  </defs>
+                </svg>)-"_ba;
+
+    // <use> inside <symbol> referring to an element defined later
+    QTest::newRow("use-in-symbol-forward-ref")
+            << R"(<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" xmlns:xlink="http://www.w3.org/1999/xlink">
+                  <defs>
+                    <symbol id="dots" overflow="visible">
+                      <use xlink:href="#dot"/>
+                    </symbol>
+                    <symbol id="dot" overflow="visible">
+                      <circle cx="50" cy="50" r="50" fill="red"/>
+                    </symbol>
+                  </defs>
+                  <use xlink:href="#dots" x="0" y="0"/>
+                </svg>)"_ba;
+
+    // <use> inside <marker> referring to an element defined later
+    QTest::newRow("use-in-marker-forward-ref")
+            << R"-(<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" xmlns:xlink="http://www.w3.org/1999/xlink">
+                  <defs>
+                    <marker id="m" viewBox="0 0 100 100" markerWidth="100" markerHeight="100" refX="50" refY="50">
+                      <use xlink:href="#box"/>
+                    </marker>
+                    <rect id="box" x="0" y="0" width="100" height="100" fill="red"/>
+                  </defs>
+                  <line x1="50" y1="50" x2="50" y2="50" stroke="white" stroke-width="1" marker-start="url(#m)"/>
+                </svg>)-"_ba;
+
+    // <use> inside <pattern> referring to an element defined later
+    QTest::newRow("use-in-pattern-forward-ref")
+            << R"-(<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" xmlns:xlink="http://www.w3.org/1999/xlink">
+                  <defs>
+                    <pattern id="p" patternUnits="userSpaceOnUse" width="100" height="100">
+                      <use xlink:href="#tile"/>
+                    </pattern>
+                    <rect id="tile" width="100" height="100" fill="red"/>
+                  </defs>
+                  <rect width="100" height="100" fill="url(#p)"/>
+                </svg>)-"_ba;
 }
 
 void tst_QSvgRenderer::testUseInsideContainerElement()
@@ -2700,6 +2750,10 @@ void tst_QSvgRenderer::testUseInsideContainerElement()
     p.end();
 
     // The center pixel must be red — that confirms <use> was resolved correctly
+    QEXPECT_FAIL("use-in-mask-forward-ref", "QTBUG-152873", Abort);
+    QEXPECT_FAIL("use-in-symbol-forward-ref", "QTBUG-152873", Abort);
+    QEXPECT_FAIL("use-in-marker-forward-ref", "QTBUG-152873", Abort);
+    QEXPECT_FAIL("use-in-pattern-forward-ref", "QTBUG-152873", Abort);
     QVERIFY(image.pixelColor(50, 50) == QColor(Qt::red));
 }
 
