@@ -4097,10 +4097,7 @@ void QSvgHandler::resolveNodes()
             if (!parent)
                 continue;
 
-            QSvgNode::Type t = parent->type();
-            if (t != QSvgNode::Doc && t != QSvgNode::Defs && t != QSvgNode::Group && t != QSvgNode::Switch)
-                continue;
-
+            // createUseNode() already rejected <use> elements with an invalid parent
             QSvgNode *link = m_doc->namedNode(useNode->linkId());
             if (!link) {
                 qCWarning(lcSvgHandler, "link #%s is undefined!", qPrintable(useNode->linkId()));
