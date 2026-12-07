@@ -2955,10 +2955,6 @@ void tst_QSvgRenderer::testUseInsideContainerElement()
     p.end();
 
     // The center pixel must be red — that confirms <use> was resolved correctly
-    QEXPECT_FAIL("use-in-mask-forward-ref", "QTBUG-152873", Abort);
-    QEXPECT_FAIL("use-in-symbol-forward-ref", "QTBUG-152873", Abort);
-    QEXPECT_FAIL("use-in-marker-forward-ref", "QTBUG-152873", Abort);
-    QEXPECT_FAIL("use-in-pattern-forward-ref", "QTBUG-152873", Abort);
     QVERIFY(image.pixelColor(50, 50) == QColor(Qt::red));
 }
 
