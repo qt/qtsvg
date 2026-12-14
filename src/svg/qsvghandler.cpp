@@ -26,12 +26,15 @@
 #include "qfile.h"
 #include "qdir.h"
 #include "qdebug.h"
+
 #include "qmath.h"
 #include "qnumeric.h"
 #include <qregularexpression.h>
 #include "qtransform.h"
 #include "qvarlengtharray.h"
 #include "qimagereader.h"
+#include <QtCore/qhash.h>
+#include <QtCore/qstack.h>
 
 #include "float.h"
 
@@ -3662,88 +3665,72 @@ void QSvgHandler::init()
     parse();
 }
 
-static bool detectPatternCycles(const QSvgNode *node, QList<const QSvgNode *> &linkable)
-{
-    QSvgFillStyle *fillStyle = static_cast<QSvgFillStyle*>
-        (node->styleProperty(QSvgStyleProperty::FILL));
-    if (fillStyle && fillStyle->style() && fillStyle->style()->type() == QSvgStyleProperty::PATTERN) {
-        QSvgPatternStyle *patternStyle = static_cast<QSvgPatternStyle *>(fillStyle->style());
-        if (linkable.contains(patternStyle->patternNode()))
-            return true;
-    }
-
-    QSvgStrokeStyle *strokeStyle = static_cast<QSvgStrokeStyle*>
-        (node->styleProperty(QSvgStyleProperty::STROKE));
-    if (strokeStyle && strokeStyle->style() && strokeStyle->style()->type() == QSvgStyleProperty::PATTERN) {
-        QSvgPatternStyle *patternStyle = static_cast<QSvgPatternStyle *>(strokeStyle->style());
-        if (linkable.contains(patternStyle->patternNode()))
-            return true;
-    }
-
-    return false;
-}
-
 /* The function goes through a node and its descendants to
  * find any circular references in the parsed SVG file. It
  * is important for this to happen non-recursively to avoid
- * stack overflows.
- * The function maintains two lists of nodes. The list "linkable"
- * is used to track patterns and uses because these are the nodes
- * that can be referenced by other nodes.
- * Example :
- * <pattern id="pat1" />
- *  <rect fill="url(#pat1)" />
- * </pattern>
- *
- * The other list of nodes is a stack to traverse the tree
- * non-recursively, the std::pair stored in the stack will
- * indicate whether a pattern or use has been visited and
- * added to the "linkable" list or not. If the bool is set to true,
- * this element can be popped out from the "linkable" list. */
+ * stack overflows. Traversal happens non-recursively by using
+ * a stack where children nodes of a QSvgStructureNode are inserted
+ * when the structure node is traversed. A node is marked on exit by
+ * setting leaving to true.
+ * The function treats a QSvgNode as a directed graph and tries to find
+ * a cycle by traversing the adjacent nodes of the current node being
+ * traversed. If a node is traversed again while it is still Active,
+ * it means it was reached twice in this state and a cycle is found.
+ * Additionally, nodes marked as Finished are skipped when found on the
+ * traversal path again. This keeps a branching SVG file traversal time
+ * linear. */
 static bool detectCycles(const QSvgNode *n)
 {
     if (Q_UNLIKELY(!n))
         return false;
 
-    QList<const QSvgNode *> linkable;
-    using NodeState = std::pair<const QSvgNode *, bool>;
-    QStack<NodeState> nodes;
+    enum class VisitState { Unvisited, Active, Finished };
+    QHash<const QSvgNode *, VisitState> states;
+    struct StackEntry
+    {
+        const QSvgNode *node {nullptr};
+        bool leaving {false};
+    };
+    QStack<StackEntry> nodes;
     nodes.push({n, false});
 
-    do {
-        auto current = nodes.pop();
-        if (current.second) {
-            Q_ASSERT(!linkable.isEmpty() && current.first == linkable.back());
-            linkable.pop_back();
+    auto pushPattern = [&nodes](QSvgPaintStyleProperty *style) {
+        if (style && style->type() == QSvgStyleProperty::PATTERN)
+            nodes.push({static_cast<QSvgPatternStyle *>(style)->patternNode(), false});
+    };
+
+    while (!nodes.isEmpty()) {
+        const auto [node, leaving] = nodes.pop();
+        if (leaving) {
+            states.insert(node, VisitState::Finished);
             continue;
         }
 
-        switch (current.first->type()) {
+        const VisitState state = states.value(node, VisitState::Unvisited);
+        if (state == VisitState::Active)
+            return true;
+        if (state == VisitState::Finished)
+            continue;
+
+        states.insert(node, VisitState::Active);
+        nodes.push({node, true});
+
+        switch (node->type()) {
         case QSvgNode::Doc:
         case QSvgNode::Group:
         case QSvgNode::Defs:
         case QSvgNode::Pattern:
         {
-            if (current.first->type() == QSvgNode::Pattern) {
-                linkable.append(current.first);
-                nodes.push({current.first, true});
-            }
-            auto *g = static_cast<const QSvgStructureNode*>(current.first);
+            auto *g = static_cast<const QSvgStructureNode *>(node);
             for (auto it = g->renderers().crbegin(); it != g->renderers().crend(); it++)
                 nodes.push({it->get(), false});
         }
         break;
         case QSvgNode::Use:
         {
-            if (linkable.contains(current.first))
-                return true;
-            auto *u = static_cast<const QSvgUse*>(current.first);
-            auto *target = u->link();
-            if (target) {
-                linkable.append(u);
-                nodes.push({u, true});
+            auto *use = static_cast<const QSvgUse *>(node);
+            if (auto *target = use->link())
                 nodes.push({target, false});
-            }
         }
         break;
         case QSvgNode::Rect:
@@ -3754,13 +3741,19 @@ static bool detectCycles(const QSvgNode *n)
         case QSvgNode::Polygon:
         case QSvgNode::Polyline:
         case QSvgNode::Tspan:
-            if (detectPatternCycles(current.first, linkable))
-                return true;
+        {
+            auto *fill = static_cast<QSvgFillStyle *>(node->styleProperty(QSvgStyleProperty::FILL));
+            auto *stroke = static_cast<QSvgStrokeStyle *>(node->styleProperty(QSvgStyleProperty::STROKE));
+            if (fill)
+                pushPattern(fill->style());
+            if (stroke)
+                pushPattern(stroke->style());
             break;
+        }
         default:
             break;
         }
-    } while (!nodes.isEmpty());
+    }
     return false;
 }
 
