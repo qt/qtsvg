@@ -13,16 +13,20 @@ qhp.QtSvg.virtualFolder       = qtsvg
 qhp.QtSvg.indexTitle          = Qt SVG
 qhp.QtSvg.indexRoot           =
 
-qhp.QtSvg.subprojects = manual classes
+qhp.QtSvg.subprojects = manual examples classes
 
 qhp.QtSvg.subprojects.classes.title = C++ Classes
 qhp.QtSvg.subprojects.classes.indexTitle = Qt SVG C++ Classes
-qhp.QtSvg.subprojects.classes.selectors = class fake:headerfile
+qhp.QtSvg.subprojects.classes.selectors = class namespace headerfile
 qhp.QtSvg.subprojects.classes.sortPages = true
 
 qhp.QtSvg.subprojects.manual.title = Qt SVG
 qhp.QtSvg.subprojects.manual.indexTitle = Qt SVG module topics
 qhp.QtSvg.subprojects.manual.type = manual
+
+qhp.QtSvg.subprojects.examples.title = Examples
+qhp.QtSvg.subprojects.examples.selectors = example
+qhp.QtSvg.subprojects.examples.sortPages = true
 
 depends += qtcore \
            qtwidgets \
