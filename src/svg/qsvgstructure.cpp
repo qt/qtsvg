@@ -893,18 +893,19 @@ bool QSvgPattern::shouldDrawNode(QPainter *, QSvgExtraStates &) const
     return false;
 }
 
-static QImage& defaultPattern()
+static const QImage &defaultPattern()
 {
-    static QImage checkerPattern;
-
-    if (checkerPattern.isNull()) {
-        checkerPattern = QImage(QSize(8, 8), QImage::Format_ARGB32);
-        QPainter p(&checkerPattern);
-        p.fillRect(QRect(0, 0, 4, 4), QColorConstants::Svg::white);
-        p.fillRect(QRect(4, 0, 4, 4), QColorConstants::Svg::black);
-        p.fillRect(QRect(0, 4, 4, 4), QColorConstants::Svg::black);
-        p.fillRect(QRect(4, 4, 4, 4), QColorConstants::Svg::white);
-    }
+    static const QImage checkerPattern = [] {
+        QImage img(QSize(8, 8), QImage::Format_ARGB32);
+        {
+            QPainter p(&img);
+            p.fillRect(QRect(0, 0, 4, 4), QColorConstants::Svg::white);
+            p.fillRect(QRect(4, 0, 4, 4), QColorConstants::Svg::black);
+            p.fillRect(QRect(0, 4, 4, 4), QColorConstants::Svg::black);
+            p.fillRect(QRect(4, 4, 4, 4), QColorConstants::Svg::white);
+        }
+        return img;
+    }();
 
     return checkerPattern;
 }
